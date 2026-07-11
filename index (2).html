@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FoziScribe — Transcribe Audio</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f0f0f; --surface: #1a1a1a; --surface2: #222222;
+    --border: #2e2e2e; --border2: #3a3a3a;
+    --text: #f0f0f0; --text2: #a0a0a0; --text3: #666;
+    --accent: #6366f1; --accent-bg: rgba(99,102,241,0.12); --accent-border: rgba(99,102,241,0.35);
+    --success: #22c55e; --success-bg: rgba(34,197,94,0.1);
+    --radius: 10px; --radius-sm: 6px;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; height: 56px; border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 100; }
+  .logo { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+  .logo-dot { color: var(--accent); }
+  .nav-tabs { display: flex; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; }
+  .nav-tab { padding: 5px 16px; border-radius: 4px; font-size: 13px; cursor: pointer; color: var(--text2); border: none; background: transparent; transition: all 0.15s; white-space: nowrap; }
+  .nav-tab.active { background: var(--surface2); color: var(--text); font-weight: 500; border: 1px solid var(--border2); }
+
+  main { flex: 1; max-width: 760px; width: 100%; margin: 0 auto; padding: 2.5rem 1.5rem; }
+  .page-title { font-size: 26px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 4px; }
+  .page-sub { font-size: 14px; color: var(--text2); margin-bottom: 2rem; }
+
+  /* API KEY SCREEN */
+  .key-screen { text-align: center; padding: 3rem 1rem; }
+  .key-icon { font-size: 48px; margin-bottom: 1rem; }
+  .key-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .key-sub { font-size: 14px; color: var(--text2); margin-bottom: 2rem; line-height: 1.6; }
+  .key-input-wrap { display: flex; gap: 8px; max-width: 500px; margin: 0 auto 12px; }
+  .key-input { flex: 1; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius-sm); color: var(--text); padding: 10px 14px; font-size: 13px; font-family: monospace; outline: none; }
+  .key-input:focus { border-color: var(--accent); }
+  .key-hint { font-size: 12px; color: var(--text3); }
+  .key-hint a { color: var(--accent); text-decoration: none; }
+
+  /* UPLOAD */
+  .upload-zone { border: 1.5px dashed var(--border2); border-radius: 14px; padding: 3rem 2rem; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--surface); position: relative; }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-bg); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { width: 52px; height: 52px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border2); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 22px; }
+  .upload-title { font-size: 16px; font-weight: 500; margin-bottom: 6px; }
+  .upload-sub { font-size: 13px; color: var(--text2); }
+  .format-pills { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .pill { padding: 3px 10px; border-radius: 20px; font-size: 11px; background: var(--surface2); border: 1px solid var(--border); color: var(--text3); }
+
+  .file-card { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius); padding: 12px 14px; margin-top: 14px; }
+  .file-icon-wrap { width: 42px; height: 42px; border-radius: 8px; background: var(--accent-bg); border: 1px solid var(--accent-border); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .file-meta { flex: 1; min-width: 0; }
+  .file-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-size { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .remove-btn { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 18px; padding: 4px; transition: color 0.15s; flex-shrink: 0; }
+  .remove-btn:hover { color: #ef4444; }
+
+  .section-label { font-size: 12px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: 0.6px; margin: 1.5rem 0 8px; }
+  .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .opt-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; cursor: pointer; transition: all 0.15s; }
+  .opt-card:hover { border-color: var(--border2); }
+  .opt-card.selected { border-color: var(--accent); background: var(--accent-bg); }
+  .opt-title { font-size: 14px; font-weight: 500; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+  .opt-desc { font-size: 12px; color: var(--text2); line-height: 1.5; }
+
+  .lang-row { display: flex; align-items: center; gap: 10px; margin-top: 1rem; }
+  .lang-row label { font-size: 13px; color: var(--text2); white-space: nowrap; }
+  .lang-row select { flex: 1; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius-sm); color: var(--text); padding: 7px 10px; font-size: 13px; outline: none; cursor: pointer; }
+  .lang-row select:focus { border-color: var(--accent); }
+
+  .progress-wrap { margin: 1.2rem 0; }
+  .progress-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--text2); margin-bottom: 7px; }
+  .progress-bar { height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.4s ease; }
+  .status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); margin-top: 8px; }
+  .spin { display: inline-block; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .btn-primary { width: 100%; margin-top: 1.2rem; padding: 12px; border-radius: var(--radius); border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 500; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-primary:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 1.2rem; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 600; letter-spacing: -0.5px; }
+  .stat-lbl { font-size: 11px; color: var(--text2); margin-top: 3px; }
+
+  .transcript-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .transcript-header { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
+  .transcript-title { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+  .lang-badge { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: var(--success-bg); color: var(--success); border: 1px solid rgba(34,197,94,0.2); }
+  .transcript-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn-sm { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .btn-sm:hover { color: var(--text); border-color: var(--text2); background: var(--surface2); }
+
+  .view-tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .view-tab { padding: 10px 16px; font-size: 13px; cursor: pointer; color: var(--text2); border: none; background: transparent; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: all 0.15s; }
+  .view-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .transcript-body { padding: 16px; max-height: 420px; overflow-y: auto; }
+  .transcript-body::-webkit-scrollbar { width: 4px; }
+  .transcript-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .seg { display: flex; gap: 12px; margin-bottom: 14px; align-items: flex-start; }
+  .seg:last-child { margin-bottom: 0; }
+  .ts { font-size: 11px; font-family: 'SF Mono', monospace; color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-border); padding: 2px 8px; border-radius: 4px; white-space: nowrap; margin-top: 3px; flex-shrink: 0; }
+  .seg-text { font-size: 14px; line-height: 1.65; color: var(--text); }
+  .full-text { padding: 16px; font-size: 14px; line-height: 1.75; color: var(--text); white-space: pre-wrap; max-height: 420px; overflow-y: auto; }
+
+  .error-box { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: var(--radius); padding: 14px 16px; font-size: 13px; color: #fca5a5; margin-top: 12px; display: none; }
+  .key-bar { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 12px; margin-bottom: 1.5rem; font-size: 12px; color: var(--text2); }
+  .key-bar span { flex: 1; }
+  .key-bar button { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+
+  footer { text-align: center; padding: 1.5rem; font-size: 12px; color: var(--text3); border-top: 1px solid var(--border); }
+  footer a { color: var(--text2); text-decoration: none; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    nav { padding: 0 1rem; }
+    .nav-tabs { display: none; }
+    main { padding: 1.5rem 1rem; }
+    .options-grid { grid-template-columns: 1fr; }
+    .key-input-wrap { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="logo" href="#">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10 Q6 6 10 10 Q14 14 18 10 Q22 6 22 10"/><path d="M2 14 Q6 10 10 14 Q14 18 18 14 Q22 10 22 14"/></svg>
+    Fozi<span class="logo-dot">Scribe</span>
+  </a>
+  <div class="nav-tabs">
+    <button class="nav-tab active">Transcribe</button>
+    <button class="nav-tab" style="opacity:0.5;cursor:default">Generate audio</button>
+    <button class="nav-tab" style="opacity:0.5;cursor:default">Generate prompts</button>
+  </div>
+</nav>
+
+<main>
+
+  <!-- API KEY SCREEN -->
+  <div id="key-screen">
+    <div class="key-screen">
+      <div class="key-icon">🔑</div>
+      <div class="key-title">Groq API Key দাও</div>
+      <div class="key-sub">
+        Transcription শুরু করতে তোমার Groq API Key লাগবে।<br>
+        Key শুধু তোমার browser-এ থাকবে — কোথাও save হবে না।<br><br>
+        Free key পেতে → <a href="https://console.groq.com/keys" target="_blank" style="color:var(--accent)">console.groq.com/keys</a>
+      </div>
+      <div class="key-input-wrap">
+        <input class="key-input" type="password" id="apiKeyInput" placeholder="gsk_..." />
+        <button class="btn-primary" style="width:auto;margin:0;padding:10px 20px" onclick="saveKey()">শুরু করো →</button>
+      </div>
+      <div class="key-hint" style="margin-top:10px">
+        Key টি তোমার device-এ locally save হবে পরবর্তী ব্যবহারের জন্য
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN TRANSCRIBE SECTION -->
+  <div id="main-section" class="hidden">
+
+    <div class="key-bar">
+      <span>🔑 Groq API Key সেট করা আছে</span>
+      <button onclick="changeKey()">পরিবর্তন করো</button>
+    </div>
+
+    <!-- UPLOAD SECTION -->
+    <div id="upload-section">
+      <h1 class="page-title">Transcribe audio</h1>
+      <p class="page-sub">Upload any audio file and get a precise, timestamped transcript in seconds.</p>
+
+      <div class="upload-zone" id="dropzone">
+        <input type="file" id="audioFile" accept="audio/*,video/webm,video/mp4" onchange="handleFile(this.files[0])">
+        <div class="upload-icon">🎵</div>
+        <div class="upload-title">Drop your audio file here</div>
+        <div class="upload-sub">or click to browse from your device</div>
+        <div class="format-pills">
+          <span class="pill">MP3</span><span class="pill">WAV</span><span class="pill">M4A</span>
+          <span class="pill">OGG</span><span class="pill">FLAC</span><span class="pill">WebM</span><span class="pill">MP4</span>
+        </div>
+      </div>
+
+      <div id="file-card" class="hidden"></div>
+
+      <div class="lang-row">
+        <label for="langSel">Language</label>
+        <select id="langSel">
+          <option value="">Auto-detect</option>
+          <option value="en">English</option>
+          <option value="bn">Bengali</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="ar">Arabic</option>
+          <option value="hi">Hindi</option>
+          <option value="zh">Chinese</option>
+          <option value="ja">Japanese</option>
+          <option value="pt">Portuguese</option>
+          <option value="ru">Russian</option>
+          <option value="ur">Urdu</option>
+          <option value="ko">Korean</option>
+          <option value="tr">Turkish</option>
+          <option value="it">Italian</option>
+        </select>
+      </div>
+
+      <div class="section-label">Transcription mode</div>
+      <div class="options-grid">
+        <div class="opt-card selected" id="opt-fast" onclick="selectMode('fast')">
+          <div class="opt-title">⚡ Fast</div>
+          <div class="opt-desc">Quick transcription. Best for clear audio. Uses <strong>whisper-large-v3-turbo</strong>.</div>
+        </div>
+        <div class="opt-card" id="opt-acc" onclick="selectMode('accuracy')">
+          <div class="opt-title">🎯 Accuracy</div>
+          <div class="opt-desc">More precise. Captures exact wording and natural pauses. Uses <strong>whisper-large-v3</strong>.</div>
+        </div>
+      </div>
+
+      <div id="progress-wrap" class="hidden">
+        <div class="progress-wrap">
+          <div class="progress-top">
+            <span id="prog-label">Processing…</span>
+            <span id="prog-pct">0%</span>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+        </div>
+        <div class="status-row"><span class="spin">⟳</span><span id="status-text">Uploading audio…</span></div>
+      </div>
+
+      <div class="error-box" id="error-box"></div>
+
+      <button class="btn-primary" id="transcribe-btn" onclick="startTranscribe()" disabled>
+        🎙️ Transcribe audio
+      </button>
+    </div>
+
+    <!-- RESULT SECTION -->
+    <div id="result-section" class="hidden">
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="transcript-card">
+        <div class="transcript-header">
+          <div class="transcript-title">
+            📄 Transcript
+            <span class="lang-badge" id="lang-badge">EN</span>
+          </div>
+          <div class="transcript-actions">
+            <button class="btn-sm" onclick="copyText()">📋 Copy</button>
+            <button class="btn-sm" onclick="downloadTxt()">⬇️ .txt</button>
+            <button class="btn-sm" onclick="downloadSrt()">⬇️ .srt</button>
+            <button class="btn-sm" onclick="resetAll()">🔄 New</button>
+          </div>
+        </div>
+        <div class="view-tabs">
+          <button class="view-tab active" onclick="switchView('timestamps', this)">Timestamped</button>
+          <button class="view-tab" onclick="switchView('fulltext', this)">Full text</button>
+        </div>
+        <div class="transcript-body" id="view-timestamps"></div>
+        <div class="full-text hidden" id="view-fulltext"></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  Powered by <a href="https://groq.com" target="_blank">Groq Whisper</a> · Audio processed in memory, never stored
+</footer>
+
+<script>
+  let selectedFile = null, mode = 'fast', segments = [], detectedLang = '';
+
+  // CHECK SAVED KEY
+  window.onload = () => {
+    const saved = localStorage.getItem('groq_key');
+    if (saved) {
+      document.getElementById('key-screen').classList.add('hidden');
+      document.getElementById('main-section').classList.remove('hidden');
+    }
+  };
+
+  function saveKey() {
+    const k = document.getElementById('apiKeyInput').value.trim();
+    if (!k.startsWith('gsk_')) { alert('সঠিক Groq API key দাও (gsk_ দিয়ে শুরু হয়)'); return; }
+    localStorage.setItem('groq_key', k);
+    document.getElementById('key-screen').classList.add('hidden');
+    document.getElementById('main-section').classList.remove('hidden');
+  }
+
+  function changeKey() {
+    localStorage.removeItem('groq_key');
+    document.getElementById('main-section').classList.add('hidden');
+    document.getElementById('key-screen').classList.remove('hidden');
+    document.getElementById('apiKeyInput').value = '';
+  }
+
+  function getKey() { return localStorage.getItem('groq_key') || ''; }
+
+  // DRAG & DROP
+  const dz = document.getElementById('dropzone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+  function handleFile(f) {
+    if (!f) return;
+    selectedFile = f;
+    const mb = (f.size / 1024 / 1024).toFixed(2);
+    const fc = document.getElementById('file-card');
+    fc.innerHTML = `<div class="file-card">
+      <div class="file-icon-wrap">🎵</div>
+      <div class="file-meta">
+        <div class="file-name">${f.name}</div>
+        <div class="file-size">${mb} MB · ${f.type || 'audio'}</div>
+      </div>
+      <button class="remove-btn" onclick="removeFile()">✕</button>
+    </div>`;
+    fc.classList.remove('hidden');
+    dz.style.display = 'none';
+    document.getElementById('transcribe-btn').disabled = false;
+    hideError();
+  }
+
+  function removeFile() {
+    selectedFile = null;
+    document.getElementById('file-card').classList.add('hidden');
+    dz.style.display = 'block';
+    document.getElementById('audioFile').value = '';
+    document.getElementById('transcribe-btn').disabled = true;
+    document.getElementById('progress-wrap').classList.add('hidden');
+  }
+
+  function selectMode(m) {
+    mode = m;
+    document.getElementById('opt-fast').classList.toggle('selected', m === 'fast');
+    document.getElementById('opt-acc').classList.toggle('selected', m === 'accuracy');
+  }
+
+  function setProgress(pct, label, status) {
+    document.getElementById('prog-fill').style.width = pct + '%';
+    document.getElementById('prog-pct').textContent = pct + '%';
+    document.getElementById('prog-label').textContent = label;
+    if (status) document.getElementById('status-text').textContent = status;
+  }
+
+  function showError(msg) { const eb = document.getElementById('error-box'); eb.textContent = '⚠️ ' + msg; eb.style.display = 'block'; }
+  function hideError() { document.getElementById('error-box').style.display = 'none'; }
+
+  async function startTranscribe() {
+    if (!selectedFile) return;
+    hideError();
+    document.getElementById('transcribe-btn').disabled = true;
+    document.getElementById('progress-wrap').classList.remove('hidden');
+    setProgress(15, 'Preparing audio…', 'Reading file…');
+
+    const model = mode === 'accuracy' ? 'whisper-large-v3' : 'whisper-large-v3-turbo';
+    const lang = document.getElementById('langSel').value;
+    const formData = new FormData();
+    formData.append('file', selectedFile, selectedFile.name);
+    formData.append('model', model);
+    formData.append('response_format', 'verbose_json');
+    formData.append('timestamp_granularities[]', 'segment');
+    if (lang) formData.append('language', lang);
+
+    setProgress(35, 'Sending to Groq Whisper…', 'Uploading audio to AI…');
+
+    try {
+      const resp = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + getKey() },
+        body: formData
+      });
+      setProgress(75, 'Processing transcript…', 'AI is transcribing…');
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err?.error?.message || `API error ${resp.status}`);
+      }
+      const data = await resp.json();
+      setProgress(100, 'Done!', 'Transcript ready ✓');
+      segments = data.segments || [];
+      detectedLang = (data.language || lang || 'auto').toUpperCase();
+      if (segments.length === 0 && data.text) segments = [{ start: 0, end: 0, text: data.text }];
+      setTimeout(() => showResults(), 500);
+    } catch (err) {
+      setProgress(0, 'Error', '');
+      document.getElementById('progress-wrap').classList.add('hidden');
+      showError(err.message || 'Something went wrong. Check your API key and try again.');
+      document.getElementById('transcribe-btn').disabled = false;
+    }
+  }
+
+  function fmtTime(sec) {
+    if (!sec && sec !== 0) return '0:00';
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+  function fmtSrt(sec) {
+    const h = Math.floor(sec / 3600).toString().padStart(2, '0');
+    const m = Math.floor((sec % 3600) / 60).toString().padStart(2, '0');
+    const s = Math.floor(sec % 60).toString().padStart(2, '0');
+    const ms = Math.round((sec % 1) * 1000).toString().padStart(3, '0');
+    return `${h}:${m}:${s},${ms}`;
+  }
+
+  function showResults() {
+    document.getElementById('upload-section').classList.add('hidden');
+    document.getElementById('result-section').classList.remove('hidden');
+    document.getElementById('lang-badge').textContent = detectedLang;
+    const duration = segments.length ? segments[segments.length - 1].end : 0;
+    const wordCount = segments.reduce((n, s) => n + (s.text?.trim().split(/\s+/).length || 0), 0);
+    document.getElementById('stats-grid').innerHTML = `
+      <div class="stat-card"><div class="stat-val">${segments.length}</div><div class="stat-lbl">Segments</div></div>
+      <div class="stat-card"><div class="stat-val">${wordCount}</div><div class="stat-lbl">Words</div></div>
+      <div class="stat-card"><div class="stat-val">${fmtTime(duration)}</div><div class="stat-lbl">Duration</div></div>`;
+    document.getElementById('view-timestamps').innerHTML = segments.map(s =>
+      `<div class="seg"><span class="ts">${fmtTime(s.start)}</span><span class="seg-text">${s.text?.trim() || ''}</span></div>`
+    ).join('');
+    document.getElementById('view-fulltext').textContent = segments.map(s => s.text?.trim()).join(' ');
+  }
+
+  function switchView(view, btn) {
+    document.querySelectorAll('.view-tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('view-timestamps').classList.toggle('hidden', view !== 'timestamps');
+    document.getElementById('view-fulltext').classList.toggle('hidden', view !== 'fulltext');
+  }
+
+  function getFullText() { return segments.map(s => `[${fmtTime(s.start)}] ${s.text?.trim()}`).join('\n'); }
+
+  function copyText() {
+    navigator.clipboard.writeText(getFullText()).then(() => {
+      const btn = event.target; const orig = btn.textContent;
+      btn.textContent = '✓ Copied!'; setTimeout(() => btn.textContent = orig, 1500);
+    });
+  }
+
+  function downloadTxt() {
+    const blob = new Blob([getFullText()], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (selectedFile?.name?.replace(/\.[^.]+$/, '') || 'transcript') + '_transcript.txt';
+    a.click();
+  }
+
+  function downloadSrt() {
+    const srt = segments.map((s, i) => `${i+1}\n${fmtSrt(s.start)} --> ${fmtSrt(s.end)}\n${s.text?.trim()}\n`).join('\n');
+    const blob = new Blob([srt], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (selectedFile?.name?.replace(/\.[^.]+$/, '') || 'transcript') + '.srt';
+    a.click();
+  }
+
+  function resetAll() {
+    segments = []; selectedFile = null; detectedLang = '';
+    document.getElementById('result-section').classList.add('hidden');
+    document.getElementById('upload-section').classList.remove('hidden');
+    document.getElementById('progress-wrap').classList.add('hidden');
+    document.getElementById('file-card').classList.add('hidden');
+    dz.style.display = 'block';
+    document.getElementById('audioFile').value = '';
+    document.getElementById('transcribe-btn').disabled = true;
+    hideError();
+    document.querySelectorAll('.view-tab').forEach((t, i) => t.classList.toggle('active', i === 0));
+    document.getElementById('view-timestamps').classList.remove('hidden');
+    document.getElementById('view-fulltext').classList.add('hidden');
+  }
+</script>
+</body>
+</html>
